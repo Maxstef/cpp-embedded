@@ -1,0 +1,14 @@
+build/
+*.o
+*.out
+*.dSYM/
+.DS_Store
+/01-compilation/examples/hello
+/01-compilation/examples/debug
+
+# Local development environment
+.vscode/
+
+# Personal learning context
+/AGENTS.md
+/chat-gpt.txt
