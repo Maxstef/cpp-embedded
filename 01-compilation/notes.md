@@ -6,6 +6,8 @@
 
 ## 1. From source to executable
 
+Start with [hello.cpp](examples/hello.cpp) to compare printed output with exit status. Then open [build_stages.cpp](examples/build_stages.cpp) to inspect each intermediate file. Both examples include commands in their comments. Run them from the repository root.
+
 ```text
 main.cpp + included headers                 sensor.cpp + included headers
             ↓ preprocessing                           ↓ preprocessing
@@ -28,6 +30,19 @@ A **translation unit** is the source the compiler sees after preprocessing one s
 
 Clang can perform intermediate stages in memory. Use [the build command](../README.md#working-with-the-examples) to run the complete pipeline.
 
+### Why does clang++ appear at every stage?
+
+`clang++` is a **compiler driver**. It chooses the tools to run from the input files and flags. Read the input suffix first, then look for a stopping flag.
+
+| Inputs and flags | Work requested |
+| --- | --- |
+| `main.cpp sensor.cpp` | Compile each source independently, assemble and link |
+| `-c main.cpp` | Preprocess, compile and assemble one source into an object |
+| `-c stages.s` | Assemble existing assembly text into an object |
+| `sensor_main.o sensor.o` | Link two objects that already contain machine code |
+
+In this build, `.s` is human-readable assembly and `.o` is a binary object with machine code, symbols and relocation records. Use `file` to identify the format and `nm -C` to list symbols with readable C++ names.
+
 ## 2. Declaration vs definition
 
 ```cpp
@@ -47,26 +62,107 @@ The declaration gives callers the function name, parameter type and return type.
 
 ### Why can compilation succeed and linking fail?
 
-```cpp
-int multiply(int a, int b);
+Follow one call across three files. Read [sensor.h](examples/02-multifile/sensor.h) for the declaration, [main.cpp](examples/02-multifile/main.cpp) for the call and [sensor.cpp](examples/02-multifile/sensor.cpp) for the definition.
 
+The header tells the compiler that `isReady` accepts an `int` and returns a `bool`. That is enough to check the call inside `if`. Which step needs the function body?
+
+### What does each translation unit see?
+
+After preprocessing, the relevant lines look like this. The standard library and output code are omitted for clarity.
+
+```cpp
+// main.cpp after preprocessing (excerpt)
+bool isReady(int status);       // from sensor.h
 int main() {
-    return multiply(2, 3);
+    const int status = 1;
+    if (isReady(status)) { /* ... */ }
 }
 ```
 
-The compiler can check the call against the declaration. If you save this snippet as `build/call.cpp`, try these commands from the repository root.
-
-```sh
-clang++ -std=c++17 -c build/call.cpp -o build/call.o
-clang++ build/call.o -o build/call
+```cpp
+// sensor.cpp after preprocessing
+bool isReady(int status);       // from the same header
+bool isReady(int status) {
+    return status == 1;
+}
 ```
 
-The first command produces an object file. The second fails because no linked object defines `multiply(int, int)`. A definition of `multiply(double, double)` would supply a different function. If the compiler cannot find any viable declaration at the call site, the error happens earlier, during compilation.
+A JavaScript `import` names a module to load. Here `#include "sensor.h"` inserts the header contents into each translation unit. The compiler processing `main.cpp` has no need to locate `sensor.cpp`. The declaration tells it how to pass the argument and interpret the result according to the platform’s calling convention.
+
+### Follow the symbol through the build
+
+Run each block separately from the repository root in the same terminal. The current VS Code F5 task builds only the active file.
+
+**1. Compile the caller.** Predict whether this succeeds before running it.
+
+```sh
+mkdir -p build
+src=01-compilation/examples/02-multifile
+clang++ -std=c++17 -Wall -Wextra -Wpedantic -g -O0 -c "$src/main.cpp" -o build/sensor_main.o
+nm -C build/sensor_main.o | grep isReady
+```
+
+The object file exists. `U isReady(int)` means this object refers to a symbol that another object must supply.
+
+**2. Link the caller alone.** This command intentionally fails.
+
+```sh
+clang++ build/sensor_main.o -o build/sensor_demo
+```
+
+Look for `Undefined symbols` and `isReady(int)` on macOS. The linker received the caller but no definition of that function.
+
+**3. Compile the implementation and link both objects.**
+
+```sh
+clang++ -std=c++17 -Wall -Wextra -Wpedantic -g -O0 -c "$src/sensor.cpp" -o build/sensor.o
+nm -C build/sensor.o | grep isReady
+clang++ build/sensor_main.o build/sensor.o -o build/sensor_demo
+./build/sensor_demo
+```
+
+Now `T isReady(int)` marks the definition in the code section. The executable prints `Ready`. The original caller object works unchanged.
+
+```text
+sensor_main.o                         sensor.o
+U isReady(int) ─── needs ──────────► T isReady(int)
+T main                                 implementation
+```
+
+**Declaration vs reference.** A declaration alone tells the compiler a name and type. If you include the header but never use the function, the object normally has no `U` entry for it. Here the call creates the reference. In this `nm` output, uppercase `T` marks a global code symbol and lowercase `t` marks a local one.
+
+**Symbol resolution** matches the reference to its definition. **Relocation** adjusts the machine code or data for the final layout. Think of the call as a branch whose destination can be filled in later. The linker can use the existing `sensor.o` even if `sensor.cpp` is no longer available.
+
+### Which files need rebuilding?
+
+Assume both objects and the executable are up to date before each separate edit. Both sources include `sensor.h`.
+
+| Edit | Recompile main.cpp | Recompile sensor.cpp | Relink |
+| --- | --- | --- | --- |
+| Change the printed message in `main.cpp` | Yes | No | Yes |
+| Change only the test inside `isReady` in `sensor.cpp` | No | Yes | Yes |
+| Change the shared declaration in `sensor.h` | Yes | Yes | Yes |
+
+This is **incremental building**. Reuse objects whose inputs are unchanged. If you rebuild an object but skip linking, running the existing executable still runs the previous code.
+
+[Practice 01.2 — Build your own multi-file program](exercises/02-multifile/README.md)
 
 ## 3. Headers and directives
 
 A header shares declarations between translation units. Include it in both the caller and implementation so the compiler can check their agreement.
+
+**Why include the header in the implementation?** A function definition also declares the function, so this small implementation could compile on its own. Including the header lets the compiler compare both declarations in one translation unit.
+
+```cpp
+bool isReady(int status);  // from sensor.h
+int isReady(int status) {  // intentional error: conflicting return type
+    return status == 1;
+}
+```
+
+C++ cannot distinguish overloads by return type alone. Without the shared header, the conflicting declarations may compile separately and the linker may miss the mismatch.
+
+### Preprocessor directives
 
 - `#include "sensor.h"` inserts a project header. `#include <iostream>` uses the configured system include search.
 - `#define LIMIT 100` defines a macro. The preprocessor substitutes tokens before type checking. For a typed constant, prefer `constexpr int limit = 100;`.
@@ -84,7 +180,7 @@ sensor.cpp → includes utils.h once → sensor.o defines getValue()
                              duplicate symbol
 ```
 
-Both guards worked. The problem appears when the linker combines the two definitions.
+The guard worked independently in each translation unit. The problem appears when the linker combines the two definitions.
 
 ## 4. Namespaces
 
@@ -114,5 +210,19 @@ A guard prevents repeated inclusion within one translation unit. Two translation
 <summary>3. Which file does the operating system load when you run <code>./build/hello</code>?</summary>
 
 The OS loads the executable at `./build/hello`. Saving the source alone leaves that executable unchanged.
+
+</details>
+
+<details>
+<summary>4. Does a declaration alone create a U entry in the symbol table?</summary>
+
+Usually no. In the sensor example, the compiled call creates the unresolved reference.
+
+</details>
+
+<details>
+<summary>5. If only the body of isReady changes, which steps must you repeat?</summary>
+
+Recompile sensor.cpp and relink both objects. Reuse the existing caller object because its inputs are unchanged.
 
 </details>

@@ -1,8 +1,25 @@
-# Вправа 1. Що саме запускає термінал?
+# 01.1 · Save, build and run
 
-1. Скопіюй examples/hello.cpp у exercises/message.cpp у межах 01-compilation. Збери копію за прикладом із notes.md, змінивши шлях до джерела й назву результату на build/message. Запусти з кореня репозиторію.
-2. Зміни привітання в копії та збережи файл. **Перед запуском запиши прогноз** для двох випадків. Що надрукує ./build/message одразу? Що надрукує після F5 з активним message.cpp?
-3. Перевір обидва прогнози в цьому порядку. Поясни різницю через дії, які виконує preLaunchTask.
-4. Додатковий експеримент за бажанням. Додай до команди clang++ прапорець -c і зміни вихідний шлях на build/message.o. Який етап збірки пропущено? Порівняй результати командою `file build/message.o build/message`.
+**Goal** — Explain why running a program from the terminal and pressing F5 can produce different output after the same source edit.
 
-Для ревʼю надішли команду збірки, прогнози, фактичний вивід і коротке пояснення.
+## Experiment
+
+Run commands from the repository root. If you already have [message.cpp](message.cpp) and its executable, continue from step 2.
+
+1. Use [hello.cpp](../examples/hello.cpp) as a model. Create `message.cpp` in this folder if needed. Adapt the [build command](../../README.md#working-with-the-examples) to compile `01-compilation/exercises/message.cpp` into `build/message`. Run it.
+2. Change the greeting and save the file. If you already changed it since the last build, keep your edit.
+3. **Predict the output** for all three rows before running anything. Then perform the actions in order.
+
+| Action | Prediction | Actual output |
+| --- | --- | --- |
+| Run `./build/message` | | |
+| Open `message.cpp` and press F5 with the LLDB DAP profile | | |
+| Run `./build/message` again | | |
+
+Which action updated the executable? What role did `preLaunchTask` play?
+
+## Optional experiment
+
+Skip this step if you already compared `stages.o` and `stages` in [build_stages.cpp](../examples/build_stages.cpp). Otherwise, add `-c` to your build command, change the output to `build/message.o` and compare the files with `file build/message.o build/message`. Which stage did you skip?
+
+[Next — 01.2 · Your first multi-file program](02-multifile/README.md)
