@@ -182,6 +182,55 @@ sensor.cpp → includes utils.h once → sensor.o defines getValue()
 
 The guard worked independently in each translation unit. The problem appears when the linker combines the two definitions.
 
+### Conditional compilation
+
+In [sensor_trace.cpp](examples/03-preprocessor/sensor_trace.cpp), one source file produces two programs. The preprocessor selects statements before the compiler checks their types. A regular C++ `if` requires both branches to be valid C++ even when an optimizer can remove one.
+
+| Directive | Question |
+| --- | --- |
+| `#ifdef FLAG` | Has FLAG been defined? |
+| `#ifndef FLAG` | Is the definition missing? |
+| `#if FLAG` | Does the expanded integer expression evaluate to a nonzero value? |
+| `#elif FLAG == 2` | If no earlier branch matched, does this condition hold? |
+| `#else` | What should remain if no condition matched? |
+| `#endif` | Where does this conditional group end? |
+
+Clang processes `-DSENSOR_TRACE=1` before reading the source. In [config.h](examples/03-preprocessor/config.h), the outer guard prevents repeated definitions in one translation unit. The inner `#ifndef` provides a default without overwriting the command-line value.
+
+**Build flags are inputs too.** Changing a macro requires recompiling each affected translation unit. Passing `-D` only when linking existing object files cannot restore a statement removed earlier. The `-g` option adds debug information independently of this flag.
+
+### Same file size, different machine code
+
+Build both variants using the commands in [sensor_trace.cpp](examples/03-preprocessor/sensor_trace.cpp). Predict which sections grow when tracing is enabled. Run these commands from the repository root on macOS.
+
+```sh
+size build/sensor_quiet build/sensor_trace
+size -m build/sensor_quiet build/sensor_trace
+stat -f '%N %z' build/sensor_quiet build/sensor_trace
+strings build/sensor_quiet | grep -F 'Trace: channel'
+strings build/sensor_trace | grep -F 'Trace: channel'
+```
+
+The default `size` summary was identical for both builds. The detailed `size -m` report breaks each Mach-O **segment** into **sections**. The `stat` command reports the file length in bytes.
+
+| Measurement (bytes) | Quiet | Trace | Change |
+| --- | ---: | ---: | ---: |
+| `__text` (machine instructions) | 2,644 | 2,684 | +40 |
+| `__cstring` (string literals) | 9 | 25 | +16 |
+| Sum of all sections in `__TEXT` | 3,181 | 3,237 | +56 |
+| Entire `__TEXT` segment | 16,384 | 16,384 | 0 |
+| File length | 41,120 | 41,120 | 0 |
+
+Only the trace build prints a match for `Trace: channel`. The literal `"Trace: channel "` contains 15 characters including the trailing space. Its terminating `\0` accounts for the sixteenth byte.
+
+**Where did the extra 56 bytes go?** The linker aligns segment boundaries. The extra code and data fit inside the existing 16 KiB segment, leaving less room for padding. Both files kept the same length. Other builds may cross an alignment boundary and grow.
+
+**Why does `size` report over 4 GiB?** Its total includes `__PAGEZERO`, a 4 GiB inaccessible range of virtual addresses in these builds. Reserving that range requires neither 4 GiB of file contents nor 4 GiB of physical RAM.
+
+These measurements are specific to this Apple Silicon build. For MCU firmware, use the target's linker map to see which sections consume Flash and RAM.
+
+[Practice 01.3 — Inspect both builds and select a board revision](exercises/03-preprocessor/README.md)
+
 ## 4. Namespaces
 
 In `std::cout`, the scope resolution operator `::` selects `cout` from namespace `std`. Similarly, `radio::start()` and `timer::start()` can name different functions. Avoid `using namespace std;` in headers because it affects every file that includes them.
@@ -224,5 +273,19 @@ Usually no. In the sensor example, the compiled call creates the unresolved refe
 <summary>5. If only the body of isReady changes, which steps must you repeat?</summary>
 
 Recompile sensor.cpp and relink both objects. Reuse the existing caller object because its inputs are unchanged.
+
+</details>
+
+<details>
+<summary>6. If FLAG is defined as 0, which test succeeds?</summary>
+
+`#ifdef FLAG` succeeds because the macro exists. `#if FLAG` evaluates to zero and skips its first branch.
+
+</details>
+
+<details>
+<summary>7. Can two executables have equal file lengths but different amounts of machine code?</summary>
+
+Yes. Extra instructions can fit within an aligned segment by using space previously occupied by padding. Compare the `__text` sections with `size -m` on macOS.
 
 </details>
