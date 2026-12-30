@@ -166,8 +166,17 @@ C++ cannot distinguish overloads by return type alone. Without the shared header
 
 - `#include "sensor.h"` inserts a project header. `#include <iostream>` uses the configured system include search.
 - `#define LIMIT 100` defines a macro. The preprocessor substitutes tokens before type checking. For a typed constant, prefer `constexpr int limit = 100;`.
-- An **include guard** wraps the header in `#ifndef SENSOR_H`, `#define SENSOR_H` and `#endif`. The first inclusion defines the macro. Later inclusions in that translation unit skip the contents.
-- `#pragma once` is a widely supported alternative outside the C++17 standard.
+
+### Include guards and pragma once
+
+Both techniques prevent a header from being processed twice in one translation unit.
+
+| Example | How it works | Portability |
+| --- | --- | --- |
+| [sensor.h](exercises/05-temperature-alarm/sensor.h) | `#ifndef SENSOR_H` checks a macro. The first inclusion defines it with `#define`, so later inclusions skip the block through `#endif`. | Standard C++17 directives |
+| [led.h](exercises/05-temperature-alarm/led.h) | `#pragma once` tells the preprocessor to remember the file itself. | Widely supported extension. Check the target compiler. |
+
+If two unrelated headers use `SENSOR_H`, the first can silently hide the second. A project-specific name such as `TEMPERATURE_ALARM_SENSOR_H` reduces that risk. Mixing the two techniques across files works on Clang.
 
 A guard still lets two different translation units include the same header. Keep ordinary non-inline function bodies in a single implementation file.
 
