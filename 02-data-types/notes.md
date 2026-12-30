@@ -27,6 +27,24 @@ A **bit** has two states. A C++ **byte** is the size of a `char`. `sizeof(char)`
 
 `sizeof(T)` counts bytes. `std::numeric_limits<T>` from `<limits>` reports range and precision. For floating point, `min()` gives the smallest positive normal value. Use `lowest()` for the most negative finite value.
 
+### Same value, different storage
+
+```cpp
+int x = 0xFF;
+std::uint8_t y = 255;
+std::uint16_t z = 0b11111111;
+```
+
+All three literals have type `int` and value 255. Each declaration chooses the destination type. On this Apple Silicon Mac the sizes are:
+
+| Object | Bytes | Bits | Value in binary, most significant bit first |
+| --- | ---: | ---: | --- |
+| `x` | 4 | 32 | `00000000 00000000 00000000 11111111` |
+| `y` | 1 | 8 | `11111111` |
+| `z` | 2 | 16 | `00000000 11111111` |
+
+Two hex digits can describe eight bits. Writing `0xFF` does not request one byte of storage. Use `sizeof(x) * CHAR_BIT` to count all bits in the object representation, including any padding.
+
 ## 3. Signedness and exact widths
 
 The optional exact-width types in `<cstdint>` specify the bit count when available.
@@ -54,6 +72,29 @@ The operands are promoted to `int` for this addition. The sum is **260**. Conver
 
 A stream may treat an 8-bit integer as a character. Use `static_cast<int>(stored)` to print its numeric value.
 
+### Does the destination change the addition?
+
+```cpp
+std::uint8_t a = 250;
+std::uint8_t b = 20;
+
+auto x = a + b;
+std::uint8_t y = a + b;
+std::uint16_t z = a + b;
+```
+
+1. **Promote.** Both operands become `int` because `int` can represent every value from 0 to 255.
+2. **Add.** All three expressions produce the same `int` value, 270.
+3. **Initialize.** `auto` deduces a fixed type at compile time. An explicit destination type may require a conversion.
+
+| Object | Type | Value | Why |
+| --- | --- | ---: | --- |
+| `x` | `int` | 270 | Deduced from the addition |
+| `y` | `std::uint8_t` | 14 | 270 % 256 = 14 |
+| `z` | `std::uint16_t` | 270 | The value fits |
+
+Try 200 and 100 instead. The sum becomes 300 and the 8-bit unsigned result becomes 44. The modulus is **256**, the number of distinct values, even though the largest value is **255**.
+
 ## 5. Floating point and units
 
 Binary floating point represents fractions like 0.5 exactly. Values like 0.1 usually need rounding. Common IEEE 754 float and double formats provide roughly 7 and 16 significant decimal digits respectively.
@@ -62,6 +103,23 @@ For readings in steps of 1 mV, the integer 3300 can encode 3.300 V exactly. Docu
 
 ## Check yourself
 
-1. Does writing `0x0D` reserve one byte?
-2. Why did 260 become 4 only when stored?
-3. What information about a target do you need before interpreting `sizeof(int) == 2` as 16 bits?
+<details>
+<summary>1. Does writing <code>0x0D</code> reserve one byte?</summary>
+
+No. `0x0D` is an `int` literal with value 13. The destination type determines the object’s size.
+
+</details>
+
+<details>
+<summary>2. Why did 260 become 4 only when stored?</summary>
+
+The addition produces 260 as an `int`. Conversion to `std::uint8_t` gives `260 % 256 = 4`.
+
+</details>
+
+<details>
+<summary>3. What information about a target do you need before interpreting <code>sizeof(int) == 2</code> as 16 bits?</summary>
+
+Check `CHAR_BIT` in `<climits>`. Two bytes contain 16 bits if each byte has 8 bits.
+
+</details>

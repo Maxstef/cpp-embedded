@@ -32,6 +32,60 @@ pointer                        value
 
 In a declaration, `int* pointer` declares a pointer to int. In an expression, `*pointer = 100;` writes to the pointed-to integer. The pointer still holds the same address.
 
+### Copy an address or copy a value?
+
+In the diagram, `pointer == &value` and `*pointer == value`. To trace an assignment, first identify the object on the left. **Assigning to `q` changes where it points. Assigning to `*q` changes the integer at that location.**
+
+Start each experiment from the same state.
+
+```cpp
+int a = 5;
+int b = 10;
+int* p = &a;
+int* q = &b;
+*p = 20;
+```
+
+| Step | Copy the address | Copy the integer |
+| --- | --- | --- |
+| Starting state | `p → a (20)`, `q → b (10)` | `p → a (20)`, `q → b (10)` |
+| Assignment | `q = p;` | `*q = *p;` |
+| Immediately after | Both point to a. b stays 10. | a and b both hold 20. |
+| Final write | `*q = 30;` | `*p = 30;` |
+| Final values | `a = 30`, `b = 10` | `a = 30`, `b = 20` |
+| Final reads of `*p`, `*q` | 30, 30 | 30, 20 |
+| `p == q` | true | false |
+
+```text
+Copy address                Copy integer
+p ──┐                       p ───► a [30]
+    ├──► a [30]
+q ──┘    b [10]             q ───► b [20]
+```
+
+Even when `p == q`, the pointer objects occupy different locations, so `&p != &q`. Dereferencing reads the current value. A pointer keeps no history of earlier writes.
+
+### What if p moves after q copies it?
+
+```cpp
+int a = 10;
+int b = 20;
+int* p = &a;
+int* q = p;
+*p = 50;
+p = &b;
+*q = 100;
+```
+
+| After | p points to | q points to | a | b |
+| --- | --- | --- | ---: | ---: |
+| `int* q = p;` | a | a | 10 | 20 |
+| `*p = 50;` | a | a | 50 | 20 |
+| `p = &b;` | b | a | 50 | 20 |
+| `*q = 100;` | b | a | 100 | 20 |
+
+Reassigning p leaves q alone. The final reads give `*p == 20` and `*q == 100`.
+
 ## 2. Why does a pointer have a type?
 
 The element type determines what dereferencing accesses and how far one step moves within an array.
@@ -51,6 +105,15 @@ For `p = &samples[0]`, the expression `p[i]` means `*(p + i)`. You may form `p +
 - **Null** — `int* p = nullptr;` explicitly points to no object. Check for null when a parameter is optional.
 - **Dangling** — the target's lifetime has ended, for example after `delete` or after returning from a function that owned an automatic local. A dangling pointer can still look non-null.
 - References can dangle too. Never return a pointer or reference to an automatic local that dies on return.
+
+```cpp
+int* p = new int{42};
+[[maybe_unused]] int* alias = p;
+delete p;
+p = nullptr;
+```
+
+The integer's lifetime ends at `delete p;`. Clearing p leaves alias dangling. A null check cannot establish that the original object is still alive.
 
 ## 4. Assignment through a reference
 
@@ -80,8 +143,43 @@ b = 30;
 
 A read-only access path does not prevent changes through another mutable alias.
 
+### Passing a pointer by value
+
+```cpp
+void update(int* p) {
+    *p = 100;       // Requires a live, writable integer.
+    p = nullptr;    // Changes the local copy.
+}
+
+int main() {
+    int value = 42;
+    int* ptr = &value;
+    update(ptr);
+    return 0;
+}
+```
+
+After the call, `ptr == &value` and `value == 100`. The function received a copy of the address. Both pointers reached the same integer until the local pointer was cleared.
+
 ## Check yourself
 
-1. Which two expressions in the diagram have the same address as their value?
-2. Why can a non-null pointer still be unsafe to dereference?
-3. If a function takes `int* p` and assigns `p = nullptr;`, what happens to the caller’s pointer?
+<details>
+<summary>1. Which expression gives the address stored in <code>pointer</code>? Which gives the address of the pointer itself?</summary>
+
+`pointer` holds `&value`. The address of the pointer itself is `&pointer`.
+
+</details>
+
+<details>
+<summary>2. Why can a non-null pointer still be unsafe to dereference?</summary>
+
+The target’s lifetime may have ended. A dangling pointer can still be non-null.
+
+</details>
+
+<details>
+<summary>3. If a function takes <code>int* p</code> and assigns <code>p = nullptr;</code>, what happens to the caller’s pointer?</summary>
+
+The caller’s pointer stays unchanged. Assigning to `p` changes only the local copy. Writing through `*p` would modify the pointed-to integer.
+
+</details>

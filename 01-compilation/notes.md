@@ -45,6 +45,25 @@ The declaration gives callers the function name, parameter type and return type.
 | Linker reports `Undefined symbols` | Did you link the matching definition? Check parameter types and source files. |
 | Linker reports `duplicate symbol` | Did you define an ordinary external function twice or link two programs with `main`? |
 
+### Why can compilation succeed and linking fail?
+
+```cpp
+int multiply(int a, int b);
+
+int main() {
+    return multiply(2, 3);
+}
+```
+
+The compiler can check the call against the declaration. If you save this snippet as `build/call.cpp`, try these commands from the repository root.
+
+```sh
+clang++ -std=c++17 -c build/call.cpp -o build/call.o
+clang++ build/call.o -o build/call
+```
+
+The first command produces an object file. The second fails because no linked object defines `multiply(int, int)`. A definition of `multiply(double, double)` would supply a different function. If the compiler cannot find any viable declaration at the call site, the error happens earlier, during compilation.
+
 ## 3. Headers and directives
 
 A header shares declarations between translation units. Include it in both the caller and implementation so the compiler can check their agreement.
@@ -56,6 +75,17 @@ A header shares declarations between translation units. Include it in both the c
 
 A guard still lets two different translation units include the same header. Keep ordinary non-inline function bodies in a single implementation file.
 
+For example, suppose `utils.h` contains `#pragma once` followed by `int getValue() { return 42; }`.
+
+```text
+main.cpp   → includes utils.h once → main.o   defines getValue()
+sensor.cpp → includes utils.h once → sensor.o defines getValue()
+                                     ↓
+                             duplicate symbol
+```
+
+Both guards worked. The problem appears when the linker combines the two definitions.
+
 ## 4. Namespaces
 
 In `std::cout`, the scope resolution operator `::` selects `cout` from namespace `std`. Similarly, `radio::start()` and `timer::start()` can name different functions. Avoid `using namespace std;` in headers because it affects every file that includes them.
@@ -66,6 +96,23 @@ In `std::cout`, the scope resolution operator `::` selects `cout` from namespace
 
 ## Check yourself
 
-1. How can a call compile successfully and still fail at link time?
-2. Why can a guarded header still cause duplicate symbols?
-3. Which file does the operating system load when you run `./build/hello`?
+<details>
+<summary>1. How can a call compile successfully and still fail at link time?</summary>
+
+A declaration lets the compiler check the call. Linking fails if no linked file provides a matching definition.
+
+</details>
+
+<details>
+<summary>2. Why can a guarded header still cause duplicate symbols?</summary>
+
+A guard prevents repeated inclusion within one translation unit. Two translation units can still define the same external, non-inline function.
+
+</details>
+
+<details>
+<summary>3. Which file does the operating system load when you run <code>./build/hello</code>?</summary>
+
+The OS loads the executable at `./build/hello`. Saving the source alone leaves that executable unchanged.
+
+</details>

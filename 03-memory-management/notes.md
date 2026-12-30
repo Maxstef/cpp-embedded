@@ -28,6 +28,15 @@ void poll() {
 
 A local variable may live in a register or disappear during optimization. A storage duration does not prescribe a physical address.
 
+```cpp
+int nextCount() {
+    static int count = 0;
+    return ++count;
+}
+```
+
+Three successive calls return `1`, `2`, `3`. Only code inside the block can name `count`. The object survives each return. Remove `static` and the three calls return `1`, `1`, `1`.
+
 ## 2. Call stack and LIFO
 
 A typical call creates a **stack frame** with space for saved state and some local data. LIFO means *last in, first out*.
@@ -77,6 +86,15 @@ A typical bare-metal firmware image uses nonvolatile Flash for code and initial 
 
 The stack and heap also typically use RAM. The linker script controls placement. macOS uses Mach-O names such as `__TEXT,__text`. A desktop address does not predict an MCU address.
 
+Consider a writable global `int temperature = 25;` placed in `.data` on a typical MCU.
+
+```text
+Flash image      startup copy      RAM at startup     after temperature = 30
+    25       ───────────────────►       25         ───────────► 30
+```
+
+The initial bytes in Flash still encode 25. A reset that runs the same startup code restores 25 in RAM.
+
 ## 5. What happens before main?
 
 ```text
@@ -88,6 +106,23 @@ This is a common startup sequence. Hardware may set the initial stack pointer. A
 
 ## Check yourself
 
-1. How can a name be local while its object survives a return?
-2. Why does a writable initialized global often consume both Flash and RAM?
-3. What happens to a dynamically allocated object when its only pointer goes out of scope?
+<details>
+<summary>1. How can a name be local while its object survives a return?</summary>
+
+A local `static` variable has block scope and static storage duration. The same object survives between calls.
+
+</details>
+
+<details>
+<summary>2. Why does a writable initialized global often consume both Flash and RAM?</summary>
+
+Flash holds the initial bytes. Startup code copies them into RAM, where the program can change the value.
+
+</details>
+
+<details>
+<summary>3. What happens to a dynamically allocated object when its only pointer goes out of scope?</summary>
+
+If the allocation is still live and unreachable, it leaks. The raw pointer going out of scope does not release it.
+
+</details>
