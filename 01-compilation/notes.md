@@ -235,6 +235,41 @@ These measurements are specific to this Apple Silicon build. For MCU firmware, u
 
 In `std::cout`, the scope resolution operator `::` selects `cout` from namespace `std`. Similarly, `radio::start()` and `timer::start()` can name different functions. Avoid `using namespace std;` in headers because it affects every file that includes them.
 
+### Where does the compiler look?
+
+A namespace groups related names in a scope. In [channels.cpp](examples/04-namespaces/channels.cpp), two peripherals each have a constant called `channel`.
+
+| Expression | Location | Result |
+| --- | --- | --- |
+| `channel` | Inside `radio::printChannel` | Finds `radio::channel` |
+| `sensor::channel` | Inside `main` | Selects the sensor constant |
+| `channel` | Inside `main` as written | No visible declaration |
+
+You can reopen a namespace in a later block or a different file. Each translation unit still needs a visible declaration before it can use a name.
+
+A local `using sensor::channel;` makes one name available for unqualified lookup. A `using namespace sensor;` directive lets lookup consider names from the entire namespace. If two equally good candidates are visible, a call can become ambiguous.
+
+[Practice 01.4 — Start two peripherals](exercises/04-namespaces/README.md)
+
+### Name mangling
+
+How can the linker distinguish two functions called `start()` before it knows their final addresses?
+
+1. **Name lookup** lets the compiler select the function named by each qualified call.
+2. **Name mangling** encodes the namespace, function name and parameter types in a symbol name.
+3. **Symbol resolution** lets the linker match references to definitions by symbol name. Relocations let it adjust references for the final layout.
+
+Compare the [peripheral example](exercises/04-namespaces/solution.md#inspect-the-symbols) before and after linking. These values come from one Apple Clang build on arm64 macOS.
+
+| C++ name | Raw symbol | Offset in the object’s code section | Linked address |
+| --- | --- | --- | --- |
+| `timer::start()` | `__ZN5timer5startEv` | `0x00` | `0x1000004e8` |
+| `uart::start()` | `__ZN4uart5startEv` | `0x6c` | `0x100000554` |
+
+Read `4uart` as a four-character name and `5start` as a five-character name. Here the trailing `v` denotes an empty parameter list. The exact encoding depends on the platform ABI. Use `nm` for raw names and `nm -C` for **demangling**.
+
+Two functions in separate object files could each start at offset zero. Their distinct names still identify them. Parameter types also distinguish overloads such as `send(int)` and `send(double)`.
+
 ## 5. Build flags
 
 `-std=c++17` selects the language version. `-Wall -Wextra -Wpedantic` enable warning groups. `-g` adds debug information. `-O0` disables most optimizations for easier stepping. `-o` names the output.
@@ -287,5 +322,19 @@ Recompile sensor.cpp and relink both objects. Reuse the existing caller object b
 <summary>7. Can two executables have equal file lengths but different amounts of machine code?</summary>
 
 Yes. Extra instructions can fit within an aligned segment by using space previously occupied by padding. Compare the `__text` sections with `size -m` on macOS.
+
+</details>
+
+<details>
+<summary>8. Can two namespaces in one file each define a function with the same name and parameters?</summary>
+
+Yes. The functions have different qualified names. Use the namespace prefix and <code>::</code> to select one.
+
+</details>
+
+<details>
+<summary>9. Why can two functions at offset zero in different object files link successfully?</summary>
+
+Each offset is relative to its own section. Distinct symbol names let the linker match each reference to the intended definition.
 
 </details>
