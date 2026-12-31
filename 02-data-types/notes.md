@@ -4,6 +4,8 @@
 
 **How many values can a sensor report?** With N bits there are 2ᴺ distinct patterns. An unsigned 12-bit sample ranges from 0 to 4095. The sample width, the storage type and the wire format are separate choices.
 
+[Example — Inspect one reading](examples/01-storage.cpp) · [Practice 02.1 — Integer sizes and ranges](exercises/01-integer-ranges/README.md)
+
 ## 1. One value, three ways to write it
 
 ```text
