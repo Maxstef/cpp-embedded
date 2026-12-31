@@ -234,9 +234,63 @@ The lower-bound case is often called integer *underflow*. For a one-step signed 
 
 ## 5. Floating point and units
 
-Binary floating point represents fractions like 0.5 exactly. Values like 0.1 usually need rounding. Common IEEE 754 float and double formats provide roughly 7 and 16 significant decimal digits respectively.
+### IEEE 754 and the extra decimal digits
 
-For readings in steps of 1 mV, the integer 3300 can encode 3.300 V exactly. Document the unit and check the range of intermediate calculations.
+**Why does the first visible difference move?** Floating-point precision is measured in significant digits. The position of the decimal point and the distance to the nearest representable value both affect which printed digit changes first.
+
+These are the formats used on this Apple Silicon Mac. Check the target compiler and ABI before assuming the same layout on an MCU.
+
+| C++ type | IEEE 754 format | Sign | Exponent | Stored fraction | Precision for normal values |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `float` | binary32 | 1 bit | 8 bits | 23 bits | 24 bits ≈ 7.2 decimal digits |
+| `double` | binary64 | 1 bit | 11 bits | 52 bits | 53 bits ≈ 16 decimal digits |
+
+A normal binary value has the form `±1.fraction × 2^exponent`. The leading 1 is implicit, giving one more bit of precision than the stored fraction. Multiplying the precision in bits by log₁₀(2) gives the approximate decimal figures above. In C++, `std::numeric_limits<T>::digits` reports 24 and 53 for these types.
+
+```text
+Decimal 0.5 → binary 0.1                      (exact)
+Decimal 0.1 → binary 0.00011001100110011…     (repeats)
+```
+
+The finite representation rounds the repeating fraction. Printing more places reveals the decimal expansion of that rounded value. For example, these are the exact values stored on this Mac:
+
+```text
+0.1f   0.100000001490116119384765625
+0.1    0.1000000000000000055511151231257827021181583404541015625
+```
+
+The digits are deterministic. A different input can round up, round down or be exact. As the magnitude grows, the spacing between adjacent normal values increases in steps. Within the interval from 2 up to 4, adjacent binary32 values are 2⁻²² apart, about 0.000000238 V for a voltage reading.
+
+### Stored precision vs displayed precision
+
+| Expression | What happens |
+| --- | --- |
+| `0.1f` | The literal is rounded to float precision. |
+| `0.1` | The literal is rounded to double precision. |
+| `static_cast<double>(0.1f)` | The double preserves the already rounded float value. |
+
+`std::setprecision(n)` from `<iomanip>` controls significant digits in default formatting. With `std::fixed`, it selects digits after the decimal point. Extra printed digits reveal rounding but cannot improve the measurement.
+
+### A threshold that looks equal
+
+```cpp
+const float measured = 3.3f;
+const double threshold = 3.3;
+const bool ok = measured >= threshold;  // false on this target
+```
+
+The comparison promotes `measured` to `double`. Widening preserves the original rounded value exactly. It cannot recover the precision lost when the float was created.
+
+```text
+3.3f → double   3.2999999523162841796875
+3.3             3.29999999999999982236431605997495353221893310546875
+```
+
+Both print as `3.300` with three decimal places, but the first is smaller. The [voltage experiment](exercises/05-floating-point/solution.md) shows how this matters at the threshold.
+
+For a sensor reporting whole millivolts, compare the integer reading and threshold in the same units. Convert to volts for display. With two integer operands, division discards the fractional part before assignment.
+
+[Example — Inspect precision](examples/05-precision.cpp) · [Practice 02.5 — Supply voltage](exercises/05-floating-point/README.md)
 
 ## Check yourself
 
@@ -272,5 +326,19 @@ No. Insert <code>std::dec</code> into the same stream to switch back.
 <summary>5. Why does the high nibble contribute sixteen times its value?</summary>
 
 There are four binary places to its right. Each place doubles the weight, giving a factor of 2⁴ = 16.
+
+</details>
+
+<details>
+<summary>6. Can widening a float recover the digits lost when it was rounded?</summary>
+
+No. The double holds the already rounded float value. To compute at double precision, start from the original measurement.
+
+</details>
+
+<details>
+<summary>7. Why does a 1 mV sensor still have 1 mV resolution when you print 18 decimal places?</summary>
+
+Formatting changes the text. The sensor still reports only whole millivolts.
 
 </details>
