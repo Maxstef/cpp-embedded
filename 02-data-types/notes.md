@@ -18,6 +18,63 @@ hex digit       └──── 0 ────┘   └──── D ───�
 
 A **bit** has two states. A C++ **byte** is the size of a `char`. `sizeof(char)` is always 1. Check `CHAR_BIT` in `<climits>` for bits per byte, typically 8.
 
+### Convert one nibble at a time
+
+A **nibble** holds four bits. Since 2⁴ = 16, one hexadecimal digit covers exactly one nibble. Group binary digits from the right and pad the left with zeros if needed. Within **each** group, the weights restart at 8, 4, 2, 1.
+
+| Hex | Bits | Decimal | Hex | Bits | Decimal |
+| --- | --- | ---: | --- | --- | ---: |
+| 0 | 0000 | 0 | 8 | 1000 | 8 |
+| 1 | 0001 | 1 | 9 | 1001 | 9 |
+| 2 | 0010 | 2 | A | 1010 | 10 |
+| 3 | 0011 | 3 | B | 1011 | 11 |
+| 4 | 0100 | 4 | C | 1100 | 12 |
+| 5 | 0101 | 5 | D | 1101 | 13 |
+| 6 | 0110 | 6 | E | 1110 | 14 |
+| 7 | 0111 | 7 | F | 1111 | 15 |
+
+For two hex digits, multiply the high digit by 16 and add the low digit. Cross-check with the bit weights above.
+
+<details>
+<summary>Worked conversions from practice 02.2</summary>
+
+| Starting value | High nibble | Low nibble | Cross-check |
+| --- | --- | --- | --- |
+| `0xB6` | `1011` = B | `0110` = 6 | 11 × 16 + 6 = 182 |
+| `0100 0001` (binary) | `0100` = 4 | `0001` = 1 | `0x41` = 4 × 16 + 1 = 65 |
+| 15 (decimal) | `0000` = 0 | `1111` = F | `0x0F` = 8 + 4 + 2 + 1 |
+
+Compare nearby values. `1100 0110` is `0xC6` (198), `0x81` is 129 and `0x0E` is 14.
+
+</details>
+
+### Literal syntax vs stream formatting
+
+The compiler reads a literal once. Later, the output stream decides how to display the resulting value.
+
+- In C++17, `42`, `0b0010'1010` and `0x2A` have the same value. The apostrophe separates digits for readability.
+- **Watch the leading zero.** In source code, `01111` is octal (585 decimal). Use `0b0000'1111` for binary 15. In a diagram, leading zeros simply pad the display.
+- `static_assert(0b0010'1010 == 0x2A);` checks a constant expression during compilation.
+- `std::bitset<8>(value)` from `<bitset>` displays eight binary digits, including leading zeros. For wider unsigned inputs it keeps only the low eight bits.
+
+```cpp
+#include <iostream>
+
+int main() {
+    const int value = 42;
+    std::cout << std::dec << value << '\n'; // 42
+    std::cout << std::hex << value << '\n'; // 2a
+    std::cout << 16 << '\n';                // 10
+    std::cout << std::dec << 16 << '\n';    // 16
+}
+```
+
+`std::hex` persists across newlines on the same stream. The third line displays decimal 16 as one group of sixteen and zero units. The variable and its storage size stay unchanged.
+
+By default, `std::hex` prints lowercase digits without a prefix. The [sensor example](examples/02-number-bases.cpp) writes `"0x"` explicitly. Alternatively, `std::showbase` adds a prefix for nonzero hex values and `std::uppercase` selects uppercase letters. Restore the defaults with `std::dec`, `std::noshowbase` and `std::nouppercase`.
+
+[Practice 02.2 — One reading, three number bases](exercises/02-number-bases/README.md)
+
 ## 2. How wide is a type?
 
 | Type | C++17 rule or typical use |
@@ -123,5 +180,19 @@ The addition produces 260 as an `int`. Conversion to `std::uint8_t` gives `260 %
 <summary>3. What information about a target do you need before interpreting <code>sizeof(int) == 2</code> as 16 bits?</summary>
 
 Check `CHAR_BIT` in `<climits>`. Two bytes contain 16 bits if each byte has 8 bits.
+
+</details>
+
+<details>
+<summary>4. Does a newline restore decimal output after std::hex?</summary>
+
+No. Insert <code>std::dec</code> into the same stream to switch back.
+
+</details>
+
+<details>
+<summary>5. Why does the high nibble contribute sixteen times its value?</summary>
+
+There are four binary places to its right. Each place doubles the weight, giving a factor of 2⁴ = 16.
 
 </details>
