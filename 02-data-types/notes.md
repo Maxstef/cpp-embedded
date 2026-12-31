@@ -127,7 +127,7 @@ int sum = level + 10;
 std::uint8_t stored = static_cast<std::uint8_t>(sum);
 ```
 
-The operands are promoted to `int` for this addition. The sum is **260**. Conversion to an unsigned 8-bit type reduces it modulo 256, giving **4**. Signed `int` overflow is undefined behavior. Never rely on it wrapping.
+The byte promotes to `int`. The literal `10` already has type `int`. The sum is **260**. Conversion to an unsigned 8-bit type reduces it modulo 256, giving **4**. Signed `int` overflow is undefined behavior. Never rely on it wrapping.
 
 A stream may treat an 8-bit integer as a character. Use `static_cast<int>(stored)` to print its numeric value.
 
@@ -153,6 +153,84 @@ std::uint16_t z = a + b;
 | `z` | `std::uint16_t` | 270 | The value fits |
 
 Try 200 and 100 instead. The sum becomes 300 and the 8-bit unsigned result becomes 44. The modulus is **256**, the number of distinct values, even though the largest value is **255**.
+
+### Check the expression type directly
+
+In the [promotion example](examples/03-integer-promotion.cpp), `std::is_same_v<decltype(first + second), int>` checks the exact type of the sum. Include `<type_traits>`. Equal sizes alone cannot distinguish `int` from `unsigned int`.
+
+- **Promotion** depends on the full range of the operand type. Even two small `std::uint8_t` values promote to `int` before addition or subtraction.
+- **Storage** can introduce a separate conversion after arithmetic. Choose a result type that preserves the information you need.
+
+### Why can a negative number compare greater than 1?
+
+**Ask which type both operands have at the moment of comparison.** C++ first promotes narrow integers, then selects a common type if the types still differ. These steps are part of the *usual arithmetic conversions*.
+
+```cpp
+#include <cstdint>
+#include <iostream>
+
+int main() {
+    int a = -1;
+    std::uint8_t small = 1;
+    unsigned int wide = 1;
+
+    std::cout << std::boolalpha;
+    std::cout << (a < small) << '\n';  // true
+    std::cout << (a < wide) << '\n';   // false, intentional warning
+    std::cout << +static_cast<std::uint8_t>(a) << '\n';  // 255
+}
+```
+
+| Right operand | Common type on this Mac | Actual comparison | Result |
+| --- | --- | --- | --- |
+| `std::uint8_t small` | `int` | −1 < 1 | `true` |
+| `unsigned int wide` | `unsigned int` | 4,294,967,295 < 1 | `false` |
+
+- **First comparison:** every value from 0 through 255 fits in `int`, so `small` promotes to `int`. The negative operand stays signed.
+- **Second comparison:** `int` and `unsigned int` have equal rank. The signed operand converts to the unsigned type. The original variable `a` still holds −1 afterward.
+
+**Where does 255 come from?** Converting −1 to an unsigned type with N value bits gives 2ᴺ − 1. The last line explicitly asks for 8 bits. Unary `+` then promotes the byte for numeric output.
+
+| Destination for −1 | Result |
+| --- | ---: |
+| `std::uint8_t` | 255 |
+| `std::uint16_t` | 65,535 |
+| `std::uint32_t` | 4,294,967,295 |
+| `std::uint64_t` | 18,446,744,073,709,551,615 |
+
+**Portability trap:** `std::uint16_t` promotes to `int` on this Mac. On a target with a 16-bit `int`, the full range 0…65,535 cannot fit, so the comparison with `int` can become unsigned.
+
+#### Sensor example: check the error before the threshold
+
+Suppose a sensor reports only nonnegative readings and reserves −1 for a failed read. With `int reading = -1;` and `unsigned int threshold = 30;`, the expression `reading > threshold` is true. Clang flags this comparison with `-Wsign-compare`.
+
+```cpp
+constexpr int threshold = 30;
+if (reading == -1) {
+    // Report a sensor fault. Skip the temperature comparison.
+} else if (reading >= threshold) {
+    // The reading reached the alarm threshold.
+}
+```
+
+Use compatible types for readings and thresholds. If negative temperatures are valid, report sensor errors separately so −1 °C remains a valid measurement.
+
+[Practice 02.3 — Measure a falling sensor reading](exercises/03-integer-promotion/README.md)
+
+### When should a counter wrap?
+
+A packet sequence number can repeat after 255. A buffer with 255 occupied slots must never appear empty just because another packet arrived. Decide what crossing the boundary means before choosing the update rule.
+
+| Operation | What C++17 does |
+| --- | --- |
+| A `std::uint8_t` holding 255 plus `1` | Promotes the byte to `int`. The sum is 256. |
+| Convert 256 or −1 to `std::uint8_t` | Reduces modulo 256, producing 0 or 255 respectively. |
+| Add `1u` to the maximum `unsigned int` | The arithmetic itself wraps to 0 modulo 2ᴺ, where N is the number of value bits. |
+| Increase a maximum `int` by one or decrease a minimum `int` by one | Signed arithmetic overflow has undefined behavior in either direction. |
+
+The lower-bound case is often called integer *underflow*. For a one-step signed update, check the current value against `std::numeric_limits<int>::max()` or `lowest()` **before** doing arithmetic. Assigning an already overflowing expression to a wider type is too late.
+
+[Example — Packet sequence](examples/04-counter.cpp) · [Practice 02.4 — Protect a receive buffer](exercises/04-overflow/README.md)
 
 ## 5. Floating point and units
 
