@@ -27,3 +27,10 @@ int main() {
     sequence = static_cast<std::uint8_t>(previous);
     std::cout << "Stored: " << +sequence << '\n';
 }
+
+
+// RESULTS:
+// Before: 255, sum: 256
+// Stored: 0
+// Difference: -1
+// Stored: 255
