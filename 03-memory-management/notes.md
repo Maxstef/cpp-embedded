@@ -4,6 +4,16 @@
 
 **What survives a function return?** Start with the lifetime of the object. Physical placement depends on the compiler, linker and hardware.
 
+## Practice plan
+
+| Step | Focus | Experiment |
+| --- | --- | --- |
+| [03.1](exercises/01-storage-duration/README.md) | Addresses, scope and lifetime | Compare global, automatic and static local counters across calls |
+| 03.2 | Stack frames and LIFO | Step through nested calls in LLDB |
+| 03.3 | Dynamic storage | Compare pointer and object addresses, pair allocations with releases and run AddressSanitizer |
+| 03.4 | Memory sections | Inspect a Mach-O binary and compare it with a typical MCU layout |
+| 03.5 | Sensor Data Logger | Collect readings in a bounded buffer and report statistics and memory use |
+
 ## 1. Scope, storage duration and lifetime
 
 | Concept | Question |
@@ -36,6 +46,12 @@ int nextCount() {
 ```
 
 Three successive calls return `1`, `2`, `3`. Only code inside the block can name `count`. The object survives each return. Remove `static` and the three calls return `1`, `1`, `1`.
+
+### Can a new object have the same address?
+
+Yes. In the [sampling example](examples/01-storage-duration.cpp), each call creates a fresh `current`. Once a call returns, that storage can be reused. The static local `previous` remains alive across calls. Compare the values before the assignment to see what persisted.
+
+**Debugger shortcut:** put a breakpoint on `previous = current;` and add `current`, `previous`, `&current` and `&previous` to Watch. Press F10 to execute the assignment and F5 to reach the next call.
 
 ## 2. Call stack and LIFO
 
