@@ -217,6 +217,17 @@ Use compatible types for readings and thresholds. If negative temperatures are v
 
 [Practice 02.3 — Measure a falling sensor reading](exercises/03-integer-promotion/README.md)
 
+### Why widen before multiplying?
+
+In the [ADC monitor](exercises/06-adc-monitor/solution.md), the final voltage fits in 16 bits. The intermediate product needs 24 bits.
+
+```cpp
+// Assume a validated 12-bit code and a 16-bit unsigned scale factor.
+const auto product = static_cast<std::uint32_t>(code) * scaleMv;
+```
+
+Casting just one operand changes the arithmetic type before multiplication. On a target where both operands would otherwise multiply as 16-bit unsigned integers, 4095 × 3300 would wrap to 13,084. Dividing that by 4095 yields 3 mV instead of 3300 mV. A wider destination cannot recover lost bits.
+
 ### When should a counter wrap?
 
 A packet sequence number can repeat after 255. A buffer with 255 occupied slots must never appear empty just because another packet arrived. Decide what crossing the boundary means before choosing the update rule.
@@ -291,6 +302,8 @@ Both print as `3.300` with three decimal places, but the first is smaller. The [
 For a sensor reporting whole millivolts, compare the integer reading and threshold in the same units. Convert to volts for display. With two integer operands, division discards the fractional part before assignment.
 
 [Example — Inspect precision](examples/05-precision.cpp) · [Practice 02.5 — Supply voltage](exercises/05-floating-point/README.md)
+
+[Mini-project 02.6 — ADC voltage monitor](exercises/06-adc-monitor/README.md)
 
 ## Check yourself
 

@@ -14,6 +14,7 @@ C++17 study notes and small console programs. Each chapter ends with questions t
 Run commands from the repository root. Build each program with its own `main()` separately.
 Start with [hello.cpp](01-compilation/examples/hello.cpp) and the [first build exercise](01-compilation/exercises/01-build.md).
 Finish Chapter 01 with the [temperature alarm mini-project](01-compilation/exercises/05-temperature-alarm/README.md).
+Finish Chapter 02 with the [ADC voltage monitor](02-data-types/exercises/06-adc-monitor/README.md).
 
 ```sh
 mkdir -p build
