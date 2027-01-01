@@ -12,7 +12,7 @@
 | [03.2](exercises/02-stack-frames/README.md) | Stack frames and LIFO | Step through nested calls in LLDB |
 | [03.3](exercises/03-dynamic-storage/README.md) | Dynamic storage | Compare pointer and object addresses, pair allocations with releases and run AddressSanitizer |
 | [03.4](exercises/04-memory-sections/README.md) | Memory sections | Inspect a Mach-O binary and compare it with a typical MCU layout |
-| 03.5 | Sensor Data Logger | Collect readings in a bounded buffer and report statistics and memory use |
+| [03.5](exercises/05-sensor-data-logger/README.md) | Sensor Data Logger | Collect readings in a bounded buffer and report statistics and memory use |
 
 ## 1. Scope, storage duration and lifetime
 
