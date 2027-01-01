@@ -9,9 +9,9 @@
 | Step | Focus | Experiment |
 | --- | --- | --- |
 | [03.1](exercises/01-storage-duration/README.md) | Addresses, scope and lifetime | Compare global, automatic and static local counters across calls |
-| 03.2 | Stack frames and LIFO | Step through nested calls in LLDB |
-| 03.3 | Dynamic storage | Compare pointer and object addresses, pair allocations with releases and run AddressSanitizer |
-| 03.4 | Memory sections | Inspect a Mach-O binary and compare it with a typical MCU layout |
+| [03.2](exercises/02-stack-frames/README.md) | Stack frames and LIFO | Step through nested calls in LLDB |
+| [03.3](exercises/03-dynamic-storage/README.md) | Dynamic storage | Compare pointer and object addresses, pair allocations with releases and run AddressSanitizer |
+| [03.4](exercises/04-memory-sections/README.md) | Memory sections | Inspect a Mach-O binary and compare it with a typical MCU layout |
 | 03.5 | Sensor Data Logger | Collect readings in a bounded buffer and report statistics and memory use |
 
 ## 1. Scope, storage duration and lifetime
@@ -89,6 +89,40 @@ Here the local pointer and the allocated integer are separate objects. Returning
 
 Losing the last way to release an allocation causes a **memory leak**. Repeated allocations can also fragment a heap. Both matter on long-running devices with limited RAM.
 
+### Where is the pointer, and where does it point?
+
+```cpp
+int* samples = new int[3]{12, 15, 18};
+// Inspect the expressions below while the array is alive.
+delete[] samples;
+```
+
+`new[]` returns a pointer to the first element. The local variable `samples` stores that address and has an address of its own.
+
+This diagram uses illustrative addresses and assumes `sizeof(int) == 4`.
+
+```text
+Local pointer             Dynamic array
+&samples                  &samples[0]  &samples[1]  &samples[2]
+0x1000                    0x2000       0x2004       0x2008
+┌──────────┐              ┌────────────┬────────────┬────────────┐
+│  0x2000  │─────────────►│     12     │     15     │     18     │
+└──────────┘              └────────────┴────────────┴────────────┘
+```
+
+| Expression | Type | Value before release | Meaning |
+| --- | --- | --- | --- |
+| `&samples` | `int**` | `0x1000` | Address of the pointer variable |
+| `samples` | `int*` | `0x2000` | Address stored in the pointer |
+| `&samples[0]` | `int*` | `0x2000` | Address of the first element |
+| `*samples` | `int` | `12` | First element accessed by dereferencing |
+| `samples[0]` | `int` | `12` | Same element accessed by indexing |
+| `&samples[1]` | `int*` | `0x2004` | Address of the second element |
+
+Read `&samples[0]` as `&(samples[0])`. Indexing selects the first integer, then `&` takes its address. That is why **`samples == &samples[0]`**. In contrast, `&samples` takes the address of an `int*` variable, so the result has type `int**`.
+
+Try the [runnable example](examples/03-dynamic-storage.cpp). After `samples[0] += 2;`, both `*samples` and `samples[0]` read `14`. The addresses stay the same.
+
 ## 4. Flash, RAM and sections
 
 A typical bare-metal firmware image uses nonvolatile Flash for code and initial values. RAM holds working state and usually loses its contents when power is removed.
@@ -110,6 +144,15 @@ Flash image      startup copy      RAM at startup     after temperature = 30
 ```
 
 The initial bytes in Flash still encode 25. A reset that runs the same startup code restores 25 in RAM.
+
+### Reading Mach-O sections on macOS
+
+In the [alarm example](examples/04-memory-sections.cpp), `nm -m` showed
+`threshold` in `(__DATA,__data)` and `alarmCount` in `(__DATA,__common)`.
+`size -m` reported `Section __common: 4 (zerofill)`. The loader provides
+four zeroed bytes at runtime without a four-byte initializer in the file.
+This serves the same purpose as a typical ELF `.bss` entry. Section names
+can vary across builds. See the [inspection commands](exercises/04-memory-sections/README.md).
 
 ## 5. What happens before main?
 

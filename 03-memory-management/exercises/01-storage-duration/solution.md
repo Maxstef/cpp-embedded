@@ -42,4 +42,4 @@ The implementation reused storage for successive automatic objects. C++ does not
 
 ## Final check in main
 
-The third call prints the global count while still inside `onPacket()`. The final exercise step is to print it directly from `main` after that call returns. Expect 3. At that point the static local is still alive, but its name is visible only inside `onPacket()`.
+The third call prints the global count while still inside `onPacket()`. After that call returns, `main` prints the same count of 3 directly. At that point the static local is still alive, but its name is visible only inside `onPacket()`.
