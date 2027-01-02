@@ -88,6 +88,17 @@ p = &b;
 
 Reassigning p leaves q alone. The final reads give `*p == 20` and `*q == 100`.
 
+### Clear one pointer
+
+Continue from the last row. After `p = nullptr;`, the state is:
+
+```text
+p [nullptr]          b [20]
+q [address of a] ──► a [100]
+```
+
+Both integers live until their scope ends. Clearing a pointer only replaces its stored address. Never delete a pointer to either local integer. For a dynamically allocated array, clearing the only pointer before `delete[]` loses the address needed to release the allocation.
+
 ## 2. Why does a pointer have a type?
 
 The element type determines what dereferencing accesses and how far one step moves within an array.
@@ -114,6 +125,76 @@ For `p = &samples[0]`, the expression `p[i]` means `*(p + i)`. You may form `p +
 
 Indexing starts at the current pointer. If `p == &samples[1]`, then `p[0]` selects `samples[1]` and `p[1]` selects `samples[2]`. Subtracting two pointers into the same array gives their distance in elements. The one-past pointer is valid for this subtraction too.
 
+### Trace the two increments
+
+```cpp
+int samples[] = {10, 20, 30};
+int* p = samples;
+p++;
+(*p)++;
+```
+
+| After | Position | Array | `*p` |
+| --- | --- | --- | ---: |
+| Initialization | `&samples[0]` | 10, 20, 30 | 10 |
+| `p++;` | `&samples[1]` | 10, 20, 30 | 20 |
+| `(*p)++;` | `&samples[1]` | 10, 21, 30 | 21 |
+
+Read each expression from the final row. None changes the array.
+
+| Expression | Result | How to read it |
+| --- | --- | --- |
+| `p + 1` or `&p[1]` | `&samples[2]` | Address of the next element |
+| `*p + 1` | 22 | Read 21, then add one |
+| `*(p + 1)` or `p[1]` | 30 | Step forward, then read |
+| `p[-1]` | 10 | Read the preceding element |
+| `p - samples` | 1 | Distance from the start in elements |
+
+### Relative indices
+
+```cpp
+int arr[] = {5, 10, 15, 20, 25};
+int* p = arr;
+p += 2;
+*p = 100;
+```
+
+```text
+arr index      0      1      2      3      4
+value          5     10    100     20     25
+                             ↑
+                             p
+p offset      -2     -1      0     +1     +2
+```
+
+`p[2]` reads 25. The address of that element is `p + 2`. Here `p[-1]` is valid because it selects `arr[1]`. A negative index is relative to the current pointer, unlike Python's indexing from the end of a sequence.
+
+### Count each step once
+
+In the ADC exercise, advancing both `p` and `i` while reading `*(p + i)` applies the offset twice.
+
+| Iteration | Position of p | i | Combined index |
+| ---: | ---: | ---: | --- |
+| 1 | 0 | 0 | 0 |
+| 2 | 1 | 1 | 2 |
+| 3 | 2 | 2 | 4 |
+| 4 | 3 | 3 | 6 — forming this pointer already exceeds the allowed range |
+
+Choose one moving part. With a fixed base, read `*(base + i)`. With a moving pointer, read `*p`.
+
+```cpp
+int readings[] = {0, 512, 1024, 2048, 4095};
+int* p = readings;
+int* const end = readings + 5;
+int sum = 0;
+while (p != end) {
+    sum += *p;
+    ++p;
+}
+```
+
+On exit, `p - readings` gives 5 and `sum` is 7679. Reading `*p` would be undefined behavior. In `sizeof(*p)`, the operand is unevaluated, so the result is `sizeof(int)` without a memory read.
+
 ## 3. Null and dangling pointers
 
 - **Null** — `int* p = nullptr;` explicitly points to no object. Check for null when a parameter is optional.
@@ -128,6 +209,19 @@ p = nullptr;
 ```
 
 The integer's lifetime ends at `delete p;`. Clearing p leaves alias dangling. A null check cannot establish that the original object is still alive.
+
+### A local can expire before its pointer
+
+```cpp
+const int* view = nullptr;
+{
+    int temporary = 30;
+    view = &temporary;
+} // The integer dies here. The pointer survives.
+view = nullptr; // Overwrite it without reading through it.
+```
+
+The closing brace ends the lifetime of `temporary`. Adding `const` to the pointer's target type gives read-only access while the integer lives. It cannot keep the integer alive.
 
 ## 4. Assignment through a reference
 
@@ -145,6 +239,8 @@ b = 30;
 
 ## 5. Function parameters and const
 
+[04.3 · Swap two readings](exercises/03-parameter-passing/README.md) · [Runnable example](examples/03-parameter-passing.cpp)
+
 | Parameter | Meaning for the caller |
 | --- | --- |
 | `int x` | The function gets a copy of the integer. |
@@ -156,6 +252,19 @@ b = 30;
 | `const int* const p` | Both restrictions apply. |
 
 A read-only access path does not prevent changes through another mutable alias.
+
+### Compare three calls
+
+Each row starts with a fresh `int count = 10;`. The diagrams show the state just after the increment inside each function.
+
+```text
+Parameter    Caller                 Inside the function
+int x        count [10]             x [11] after ++x
+int* p       count [11] ◄────────── p [&count] after ++(*p)
+int& x       count [11] ◄────────── x names count after ++x
+```
+
+In LLDB, compare `&count` in the caller with `&x` in the two functions. Only the reference parameter gives the same address. For the pointer parameter, compare `p` with `&count` and `&p` with the address of the caller's pointer.
 
 ### Passing a pointer by value
 
@@ -174,6 +283,81 @@ int main() {
 ```
 
 After the call, `ptr == &value` and `value == 100`. The function received a copy of the address. Both pointers reached the same integer until the local pointer was cleared.
+
+### Change the caller's pointer
+
+```cpp
+void clearOriginal(int*& p) {
+    p = nullptr;
+}
+
+int main() {
+    int value = 42;
+    int* ptr = &value;
+    clearOriginal(ptr); // ptr is now null. value is still 42.
+}
+```
+
+Read `int*& p` from the name outward. The parameter is a reference to a pointer to an integer. Assigning to it updates the caller's pointer.
+
+### What does a swap exchange?
+
+For parameters `int* a, int* b` pointing to two live integers, compare these operations. The calls use `std::swap` from `<utility>` to isolate the difference.
+
+| Inside the function | Objects exchanged | Caller starting with 21 and 8 |
+| --- | --- | --- |
+| `std::swap(a, b);` | Local pointer copies | 21 and 8 |
+| `std::swap(*a, *b);` | The two integers | 8 and 21 |
+
+With parameters `int& a, int& b`, the expression `std::swap(a, b)` exchanges the caller's integers directly.
+
+## 6. Const correctness
+
+[04.4 · Sensor thresholds](exercises/04-const-lifetime/README.md) · [Runnable example](examples/04-const-lifetime.cpp)
+
+Start at the name and read outward. In `int* const p`, the first word to the left of `p` is `const`, so the pointer stays fixed. In `const int* p`, the star comes first, so `p` points to an integer accessed as const.
+
+```text
+const int* view         [movable address] ──► [read only]
+int* const edit         [fixed address]   ──► [read/write]
+const int* const fixed  [fixed address]   ──► [read only]
+```
+
+Assume each pointer starts at `&a` and both integers are writable. Consider each assignment independently.
+
+| Declaration | `p = &b;` | `*p = 50;` |
+| --- | --- | --- |
+| `int* p = &a;` | OK | OK |
+| `const int* p = &a;` | OK | Error |
+| `int* const p = &a;` | Error | OK |
+| `const int* const p = &a;` | Error | Error |
+
+### Read-only access to changing data
+
+```cpp
+int indoor = 21;
+int outdoor = 8;
+const int* view = &indoor;
+int* const edit = &indoor;
+const int* const fixed = &indoor;
+const int& alias = indoor;
+
+*edit += 2;
+view = &outdoor;
+```
+
+Now `*view` reads 8. The expressions `*edit`, `*fixed` and `alias` all read 23. The read-only paths observe the same live integer.
+
+### Adding and removing const
+
+```cpp
+int a = 10;
+int* writer = &a;
+const int* reader = writer; // OK. Reading is allowed.
+// writer = reader;         // Error. Would grant write access.
+```
+
+Both pointer variables can be reassigned. The conversion from `const int*` to `int*` is rejected even when the original integer is writable. Otherwise a function receiving a read-only pointer could silently turn it into a writable one.
 
 ## Check yourself
 
@@ -195,5 +379,75 @@ The target’s lifetime may have ended. A dangling pointer can still be non-null
 <summary>3. If a function takes <code>int* p</code> and assigns <code>p = nullptr;</code>, what happens to the caller’s pointer?</summary>
 
 The caller’s pointer stays unchanged. Assigning to `p` changes only the local copy. Writing through `*p` would modify the pointed-to integer.
+
+</details>
+
+<details>
+<summary>4. What changes after <code>p++</code> versus <code>(*p)++</code>?</summary>
+
+The first advances the pointer. The second increments the current integer.
+
+</details>
+
+<details>
+<summary>5. If <code>p</code> points to 21 followed by 30, what do <code>*p + 1</code> and <code>*(p + 1)</code> yield?</summary>
+
+22 and 30. The parentheses determine whether addition happens before dereferencing.
+
+</details>
+
+<details>
+<summary>6. If <code>p = &amp;arr[2]</code>, which element is <code>p[-1]</code>?</summary>
+
+It is `arr[1]`. The offset is relative to `p`.
+
+</details>
+
+<details>
+<summary>7. Why does advancing both <code>p</code> and <code>i</code> skip readings in <code>p[i]</code>?</summary>
+
+Each iteration adds two elements to the effective offset.
+
+</details>
+
+<details>
+<summary>8. At the end of a five-element array, what does <code>end - begin</code> measure?</summary>
+
+Five elements. The end marker is valid for subtraction but cannot be dereferenced.
+
+</details>
+
+<details>
+<summary>9. Which parameter lets a function clear the caller’s pointer, <code>int*</code> or <code>int*&amp;</code>?</summary>
+
+`int*&` binds directly to the caller’s pointer variable.
+
+</details>
+
+<details>
+<summary>10. With two pointer parameters passed by value, why swap <code>*a</code> and <code>*b</code>?</summary>
+
+They name the original integers. Swapping the pointers only exchanges local copies.
+
+</details>
+
+<details>
+<summary>11. Can <code>int* const p</code> update a writable integer?</summary>
+
+Yes. The address is fixed, and the integer can be changed through `*p`.
+
+</details>
+
+<details>
+<summary>12. Can a <code>const int&amp;</code> observe an update made through another name?</summary>
+
+Yes. It refers to the same object, so it sees the updated value.
+
+</details>
+
+<details>
+<summary>13. Does a <code>const int*</code> keep a local integer alive after its scope ends?</summary>
+
+No. The pointer becomes dangling when the local integer dies.
 
 </details>
