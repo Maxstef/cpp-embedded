@@ -8,6 +8,7 @@ C++17 study notes and small console programs. Each chapter ends with questions t
 | [02 · Data types](02-data-types/notes.md) | Bits and bytes, hex, integer ranges, conversions, floating point |
 | [03 · Memory](03-memory-management/notes.md) | Flash, RAM, stack frames, heap, storage duration, startup |
 | [04 · Pointers and references](04-pointers-and-references/notes.md) | Addresses, array bounds, parameter passing, const, dangling pointers |
+| [05 · Custom types](05-struct-union-enum-class/notes.md) | Structs, member access, enum vs enum class, device states and switch |
 
 ## Working with the examples
 
