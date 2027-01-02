@@ -6,6 +6,8 @@
 
 ## 1. Read a pointer expression
 
+[04.1 · Debug two pointers](exercises/01-pointer-fundamentals/README.md) · [Runnable example](examples/01-pointer-fundamentals.cpp)
+
 From [debug.cpp](../01-compilation/examples/debug.cpp), just before the assignment:
 
 ```cpp
@@ -99,6 +101,18 @@ pointer      p          p+1        p+2        p+3
 ```
 
 For `p = &samples[0]`, the expression `p[i]` means `*(p + i)`. You may form `p + 3` as the end marker. Dereferencing it or forming `p + 4` is undefined behavior. An array often converts to a pointer to its first element, but `sizeof(samples)` measures the whole array.
+
+### Move the pointer or change the element?
+
+[04.2 · Walk an ADC buffer](exercises/02-pointer-arithmetic/README.md) · [Runnable example](examples/02-pointer-arithmetic.cpp)
+
+| Statement | Effect |
+| --- | --- |
+| `p++;` | Advance the pointer by one element. |
+| `(*p)++;` | Increment the current integer. The pointer stays in place. |
+| `int next = *(p + 1);` | Read the next element without moving the pointer. |
+
+Indexing starts at the current pointer. If `p == &samples[1]`, then `p[0]` selects `samples[1]` and `p[1]` selects `samples[2]`. Subtracting two pointers into the same array gives their distance in elements. The one-past pointer is valid for this subtraction too.
 
 ## 3. Null and dangling pointers
 
